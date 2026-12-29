@@ -2,7 +2,7 @@ import { Navigate } from 'react-router-dom'
 import { Loader2, ShieldAlert } from 'lucide-react'
 import { useAuth } from '@/services/auth/AuthContext'
 import { Button } from '@/components/ui/button'
-import { canAccess, FEATURE_FLAGS, type Feature } from '@/lib/permissions'
+import { userCanAccess, FEATURE_FLAGS, type Feature } from '@/lib/permissions'
 import { useStore } from '@/services/store'
 import type { Role, SchoolFeatures } from '@/types'
 
@@ -26,7 +26,9 @@ export function ProtectedRoute({ children, allow }: { children: React.ReactNode;
       </div>
     )
   }
+  if (status === 'platform') return <Navigate to="/platform" replace />
   if (!user) return <Navigate to="/login" replace />
+  if (user.mustChangePassword) return <Navigate to="/set-password" replace />
   if (allow && !allow.includes(user.role)) {
     return <Navigate to={user.role === 'parent' ? '/parent/home' : '/app/dashboard'} replace />
   }
@@ -37,7 +39,7 @@ export function ProtectedRoute({ children, allow }: { children: React.ReactNode;
 export function RequireFeature({ feature, children }: { feature: Feature; children: React.ReactNode }) {
   const { user } = useAuth()
   const { featureOn } = useStore()
-  if (!user || !canAccess(user.role, feature)) return <Navigate to="/app/dashboard" replace />
+  if (!user || !userCanAccess(user, feature)) return <Navigate to="/app/dashboard" replace />
   const flag = FEATURE_FLAGS[feature]
   if (flag && !featureOn(flag)) return <Navigate to="/app/dashboard" replace />
   return <>{children}</>
@@ -47,5 +49,16 @@ export function RequireFeature({ feature, children }: { feature: Feature; childr
 export function RequireFlag({ flag, to, children }: { flag: keyof SchoolFeatures; to: string; children: React.ReactNode }) {
   const { featureOn } = useStore()
   if (!featureOn(flag)) return <Navigate to={to} replace />
+  return <>{children}</>
+}
+
+/** The platform owner's screen: only for people listed as platform owners. */
+export function PlatformRoute({ children }: { children: React.ReactNode }) {
+  const { status, isPlatformAdmin } = useAuth()
+  if (status === 'loading') {
+    return <div className="flex h-screen items-center justify-center text-slate-500"><Loader2 className="h-5 w-5 animate-spin" /></div>
+  }
+  if (status === 'signed_out') return <Navigate to="/login" replace />
+  if (!isPlatformAdmin) return <Navigate to="/" replace />
   return <>{children}</>
 }

@@ -36,7 +36,7 @@ export function AddTeacherDialog({ open, onClose }: { open: boolean; onClose: ()
     const e: Record<string, string> = {}
     if (!form.firstName.trim()) e.firstName = 'Required'
     if (!form.lastName.trim()) e.lastName = 'Required'
-    if (!/^\S+@\S+\.\S+$/.test(form.email)) e.email = 'Enter a valid email — the teacher signs in with it'
+    if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'That does not look like an email address'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -47,7 +47,7 @@ export function AddTeacherDialog({ open, onClose }: { open: boolean; onClose: ()
     setBusy(true)
     try {
       await actions.addTeacher({ ...form, classIds, subjectIds })
-      toast({ title: 'Teacher added', description: `${form.firstName} ${form.lastName} — now send their invitation from the Invitations page.`, tone: 'success' })
+      toast({ title: 'Teacher added', description: `${form.firstName} ${form.lastName} — now create their login from the Logins page.`, tone: 'success' })
       onClose()
       setForm({ firstName: '', lastName: '', email: '', phone: '' }); setClassIds([]); setSubjectIds([])
     } catch (err) {
@@ -62,7 +62,7 @@ export function AddTeacherDialog({ open, onClose }: { open: boolean; onClose: ()
           <div><Label>First name</Label><Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} />{errors.firstName && <p className="text-xs text-red-600 mt-1">{errors.firstName}</p>}</div>
           <div><Label>Last name</Label><Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />{errors.lastName && <p className="text-xs text-red-600 mt-1">{errors.lastName}</p>}</div>
         </div>
-        <div><Label>Email</Label><Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />{errors.email && <p className="text-xs text-red-600 mt-1">{errors.email}</p>}</div>
+        <div><Label>Email (optional)</Label><Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />{errors.email && <p className="text-xs text-red-600 mt-1">{errors.email}</p>}</div>
         <div><Label>Phone</Label><Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></div>
         <div><Label>Assigned classes</Label><CheckList items={classes.map((c) => ({ id: c.id, label: c.name }))} selected={classIds} onChange={setClassIds} empty="Create classes first." /></div>
         <div><Label>Subjects taught</Label><CheckList items={subjects.map((s) => ({ id: s.id, label: s.name }))} selected={subjectIds} onChange={setSubjectIds} empty="Create subjects first." /></div>

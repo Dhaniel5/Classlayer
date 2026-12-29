@@ -21,6 +21,14 @@ export interface User {
   avatarColor?: string
   phone?: string
   linkedId?: string // teacherId / parentId / studentId depending on role
+  schoolId?: string
+  schoolName?: string
+  schoolCode?: string
+  /** null = this person signs in with a real email address (e.g. the proprietor) */
+  loginId?: string | null
+  canManageLogins?: boolean
+  mustChangePassword?: boolean
+  isPlatformAdmin?: boolean
 }
 
 export interface SchoolFeatures {

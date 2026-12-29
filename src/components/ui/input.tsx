@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useId, useRef } from 'react'
 import { cn } from '@/lib/utils'
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
@@ -29,8 +29,24 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
 )
 Textarea.displayName = 'Textarea'
 
-export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className={cn('text-sm font-medium text-slate-700 mb-1.5 block', className)} {...props} />
+/**
+ * A form label. It links itself to the input, select or textarea that follows it, so screen readers announce
+ * the label and clicking the label focuses the field — without every form having to wire up ids by hand.
+ */
+export function Label({ className, htmlFor, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
+  const ref = useRef<HTMLLabelElement>(null)
+  const autoId = useId()
+  useEffect(() => {
+    const el = ref.current
+    if (!el || htmlFor || el.htmlFor) return
+    const next = el.nextElementSibling
+    const control = next?.matches('input,select,textarea') ? next : next?.querySelector('input,select,textarea')
+    if (control) {
+      if (!control.id) control.id = autoId
+      el.htmlFor = control.id
+    }
+  })
+  return <label ref={ref} htmlFor={htmlFor} className={cn('text-sm font-medium text-slate-700 mb-1.5 block', className)} {...props} />
 }
 
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(

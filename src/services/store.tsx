@@ -37,7 +37,7 @@ class MissingTableError extends Error {}
 const emptyRaw = (): Raw => Object.fromEntries(ALL_KEYS.map((k) => [k, [] as Row[]])) as Raw
 
 const SPECS: Record<TableKey, { table: string; order: string[]; select?: string }> = {
-  school: { table: 'school_settings', order: ['id'] },
+  school: { table: 'school_settings', order: ['school_id'] },
   classes: { table: 'classes', order: ['name', 'id'] },
   subjects: { table: 'subjects', order: ['name', 'id'] },
   teachers: { table: 'teachers', order: ['last_name', 'id'] },
@@ -103,6 +103,8 @@ export interface StudentInput {
 }
 export interface NewStudentInput extends StudentInput {
   parentName: string; parentPhone: string; parentEmail: string
+  /** Link to a parent already on file (e.g. a second child) instead of creating a new one. */
+  existingParentId?: string
 }
 
 export interface StoreActions {
@@ -213,7 +215,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const derived = useMemo(() => {
     const sRow = raw.school[0]
     const school: School = {
-      id: 'school',
+      id: sRow?.school_id ?? 'school',
       name: sRow?.name ?? 'My School',
       address: sRow?.address ?? '',
       phone: sRow?.phone ?? '',
@@ -360,14 +362,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       refresh,
 
       async addStudent(i) {
-        const email = i.parentEmail.trim().toLowerCase() || null
-        const phone = i.parentPhone.trim()
-        const { first, last } = splitName(i.parentName, i.lastName)
-        let parentId: string | undefined =
-          (email && r().parents.find((p) => p.email === email)?.id) ||
-          r().parents.find((p) =>
-            p.phone === phone && `${p.first_name} ${p.last_name}`.toLowerCase() === `${first} ${last}`.toLowerCase())?.id
+        let parentId: string | undefined = i.existingParentId || undefined
         if (!parentId) {
+          const email = i.parentEmail.trim().toLowerCase() || null
+          const phone = i.parentPhone.trim()
+          const { first, last } = splitName(i.parentName, i.lastName)
+          // Reuse a parent only on a solid match (same email, or same name AND phone). A name alone is not enough.
+          parentId =
+            (email && r().parents.find((p) => p.email === email)?.id) ||
+            (phone ? r().parents.find((p) =>
+              p.phone === phone && `${p.first_name} ${p.last_name}`.toLowerCase() === `${first} ${last}`.toLowerCase())?.id : undefined)
+        }
+        if (!parentId) {
+          const email = i.parentEmail.trim().toLowerCase() || null
+          const phone = i.parentPhone.trim()
+          const { first, last } = splitName(i.parentName, i.lastName)
           const p = must(await supabase.from('parents')
             .insert({ first_name: first, last_name: last, phone, email }).select('id').single())
           parentId = p.id as string
@@ -407,7 +416,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       async addTeacher(i) {
         const t = must(await supabase.from('teachers').insert({
           first_name: i.firstName.trim(), last_name: i.lastName.trim(),
-          email: i.email.trim().toLowerCase(), phone: i.phone.trim(),
+          email: i.email.trim().toLowerCase() || null, phone: i.phone.trim(),
         }).select('id').single())
         if (i.classIds.length)
           must(await supabase.from('teacher_classes').insert(i.classIds.map((c) => ({ teacher_id: t.id, class_id: c }))).select())
@@ -496,7 +505,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         must(await supabase.from('school_settings').update({
           name: i.name.trim(), address: i.address.trim(), phone: i.phone.trim(), email: i.email.trim().toLowerCase(),
           current_session: i.currentSession.trim(), current_term: i.currentTerm,
-        }).eq('id', 1).select('id').single())
+        }).eq('school_id', r().school[0]?.school_id).select('school_id').single())
         await refresh()
       },
 
@@ -525,7 +534,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       async setFeature(key, enabled) {
         const current = (r().school[0]?.features ?? {}) as Record<string, boolean>
-        const { error } = await supabase.from('school_settings').update({ features: { ...current, [key]: enabled } }).eq('id', 1)
+        const { error } = await supabase.from('school_settings').update({ features: { ...current, [key]: enabled } }).eq('school_id', r().school[0]?.school_id)
         if (error) {
           if (error.code === '42703' || /features/i.test(error.message ?? ''))
             throw new Error('The database needs its latest update first (run migration 002 in Supabase — see the README).')

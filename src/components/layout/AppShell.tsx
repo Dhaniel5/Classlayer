@@ -12,7 +12,7 @@ export function AppShell() {
   const { featureOn } = useStore()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   if (!user) return null
-  const navItems = getNavForRole(user.role, featureOn)
+  const navItems = getNavForRole(user.role, featureOn, user.canManageLogins)
 
   return (
     <div className="flex h-screen bg-slate-50">

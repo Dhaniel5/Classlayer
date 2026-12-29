@@ -27,3 +27,10 @@ body {
     padding: 0 !important;
   }
 }
+
+/* Printing login slips: only the slips are printed. */
+#print-root { display: none; }
+@media print {
+  body.printing-slips #root { display: none !important; }
+  body.printing-slips #print-root { display: block !important; }
+}

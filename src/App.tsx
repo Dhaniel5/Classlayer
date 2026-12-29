@@ -4,11 +4,12 @@ import { StoreProvider } from '@/services/store'
 import { ToastProvider } from '@/components/ui/toast'
 import { AppShell } from '@/components/layout/AppShell'
 import { ParentShell } from '@/components/layout/ParentShell'
-import { ProtectedRoute, RequireFeature, RequireFlag } from '@/components/layout/ProtectedRoute'
+import { ProtectedRoute, RequireFeature, RequireFlag, PlatformRoute } from '@/components/layout/ProtectedRoute'
 import { isSupabaseConfigured } from '@/lib/supabase'
 import SetupRequired from '@/pages/auth/SetupRequired'
 import SetPasswordPage from '@/pages/auth/SetPasswordPage'
-import InvitationsPage from '@/pages/admin/InvitationsPage'
+import LoginsPage from '@/pages/admin/LoginsPage'
+import PlatformPage from '@/pages/platform/PlatformPage'
 import AssignmentsPage from '@/pages/admin/AssignmentsPage'
 import AssignmentDetailPage from '@/pages/admin/AssignmentDetailPage'
 import ParentAssignmentsPage from '@/pages/parent/ParentAssignmentsPage'
@@ -47,6 +48,7 @@ function RootRedirect() {
   const { user, status } = useAuth()
   if (status === 'loading') return null
   if (status === 'no_role') return <Navigate to="/app/dashboard" replace />
+  if (status === 'platform') return <Navigate to="/platform" replace />
   if (!user) return <Navigate to="/login" replace />
   return <Navigate to={user.role === 'parent' ? '/parent/home' : '/app/dashboard'} replace />
 }
@@ -62,6 +64,7 @@ export default function App() {
               <Route path="/" element={<RootRedirect />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/set-password" element={<SetPasswordPage />} />
+              <Route path="/platform" element={<PlatformRoute><PlatformPage /></PlatformRoute>} />
 
               {/* Staff workspace: school leadership, teachers, accountant */}
               <Route
@@ -91,7 +94,7 @@ export default function App() {
                 <Route path="ai-insights" element={guard('ai-insights', <AIInsightsPage />)} />
                 <Route path="announcements" element={guard('announcements', <AnnouncementsPage />)} />
                 <Route path="settings" element={guard('settings', <SettingsPage />)} />
-                <Route path="access" element={guard('access', <InvitationsPage />)} />
+                <Route path="logins" element={guard('logins', <LoginsPage />)} />
                 <Route index element={<Navigate to="dashboard" replace />} />
               </Route>
 

@@ -1,26 +1,45 @@
 # CLASSLAYER
 
-A lightweight school administration platform. React + TypeScript + Vite + Tailwind on the front,
-**Supabase (Postgres + Auth)** as the real backend. There is no demo or seeded data: you start
-with an empty school.
+A school administration platform for **many schools in one system**. React + TypeScript + Vite + Tailwind on the
+front, **Supabase (Postgres + Auth)** as the backend. There is no demo data: every school starts empty.
 
-## 1. Set up the backend (about 15 minutes)
+## How people sign in
+
+| Who | Signs in with | Created by |
+|---|---|---|
+| **Platform owner** (you) | email + password | listed once in the database (section 3) |
+| **Proprietor** of each school | email + password | you, on the Platform screen |
+| Teachers, parents, head of school, admin, accountant … | **school code + Login ID + password**, e.g. `BHA` / `T0004` / `k7mq4xde` | the proprietor, or whoever the proprietor puts in charge |
+
+Only the proprietor needs an email address. Everyone else gets a printed **login slip**. The proprietor can create
+logins personally, or tick **"Can create logins"** for people they trust (for example the head of school). Those
+people can then create and reset logins for teachers, parents, accountants and heads of academics — but never for
+the proprietor, head of school or admin. Students have no login: parents see their child's information.
+
+## 1. Set up the backend (about 20 minutes)
 
 1. Create a project at https://supabase.com.
-2. **SQL Editor** → paste and run `supabase/migrations/001_init.sql`, then run
-   `supabase/migrations/002_assignments_and_features.sql` as a second query. (Run each once, in that order.)
-   Already ran 001 earlier? Just run 002 now. Until 002 is run, the app works normally but the Assignments
-   module stays hidden and Settings → Features tells you the update is needed.
-3. **Authentication → Providers → Email**: keep "Confirm email" **on**. Under
-   **Authentication → Sign In / Providers**, **turn off "Allow new users to sign up"** — accounts are
-   created by you, not by the public.
-4. **Authentication → URL Configuration**: set *Site URL* to your deployed address (e.g.
-   `https://classlayer.netlify.app`) and add these under **Redirect URLs** (the `/**` matters):
-   `https://YOUR-SITE-ADDRESS/**` and `http://localhost:5173/**`.
-   Invitation and password-reset links won't work without this.
+2. **SQL Editor** → run these three files, **one at a time, in this order** (each once):
+   `supabase/migrations/001_init.sql`, `002_assignments_and_features.sql`, `003_multi_school_and_logins.sql`.
+3. **Authentication → Sign In / Providers → Email**: **turn off "Allow new users to sign up"**. Accounts are created
+   only by the system, never by the public.
+4. **Authentication → URL Configuration**: set *Site URL* to your live address and add
+   `https://YOUR-SITE/**` and `http://localhost:5173/**` under *Redirect URLs* (needed for proprietors' "Forgot password").
 5. **Project Settings → API**: copy the Project URL and the `anon` public key.
 
-## 2. Run the app
+## 2. Deploy the two functions (one-time, about 10 minutes)
+
+Creating logins needs a server-side key that must never be in the website, so two small functions do it.
+For each of `manage-logins` and `platform-admin`:
+
+1. Supabase → **Edge Functions → Deploy a new function → Via Editor**.
+2. Name it **exactly** the same as the folder name. Delete the sample code, paste in the whole of
+   `supabase/functions/<name>/index.ts`, and deploy. Leave "Verify JWT" **on**.
+
+(Command line instead: `npx supabase login`, `npx supabase link --project-ref YOUR-REF`,
+`npx supabase functions deploy manage-logins` and `... platform-admin`.) There are no secrets to add.
+
+## 3. Run the app and make yourself the platform owner
 
 ```bash
 cp .env.example .env      # paste the URL and anon key
@@ -28,142 +47,98 @@ npm install
 npm run dev
 ```
 
-Never put the `service_role` key in this app or in `.env`.
+Create your own account: Supabase → **Authentication → Users → Add user** (your email + a password, tick *Auto Confirm User*).
+Then run in the SQL Editor (your email in the quotes):
 
-## 3. Create the first user (the Proprietor)
+```sql
+insert into platform_admins (user_id) select id from auth.users where email = 'you@example.com';
+```
 
-1. Supabase → **Authentication → Users → Add user**: your email + a password, tick *Auto Confirm User*.
-2. In the SQL editor:
-   ```sql
-   insert into user_roles (email, full_name, role)
-   values ('you@yourschool.com', 'Your Name', 'proprietor');
-   ```
-3. Sign in to CLASSLAYER. Then go to **Settings** to set the school name, session and term.
+Sign in on the **Email login** tab. You land on the **Platform** screen: click **New school**, enter the school name,
+a short **school code** (e.g. `BHA`), and the proprietor's name and email. You get a **temporary password** to hand
+to the proprietor. They sign in on the Email login tab and choose their own password straight away.
+**Do this first with one test school and one test login** (section 5, "Check this first").
 
-## 4. Adding people and inviting them
+## 4. What the proprietor does
 
-A person's **role is decided by their email**. The flow is always: add them to the school, then invite them.
+1. **Settings**: school name, session, term. **Subjects**, then **Classes** (with the term fee), then **Teachers** and **Students**
+   (a student's parent is created with them; add a brother or sister by choosing the existing parent).
+2. **Logins**: tick the teachers (or parents) who need a login → **Create logins** → **Print login slips** and hand them out.
+   Passwords are shown only once. If one is lost or forgotten: **Reset password** gives a new one.
+   **Disable** blocks a leaver's login without deleting their records.
+3. **Logins → Staff**: create other staff logins, and tick **Can create logins** for anyone in charge of this.
 
-| Who | 1. Add them | 2. Invite them |
-|---|---|---|
-| Teacher | Teachers → Add Teacher (email + classes + subjects) | **Invitations** page |
-| Parent | Students → Add Student (parent email) | **Invitations** page |
-| Head of School, Head of Academics, Admin, Accountant | Settings → Users & Roles (Proprietor/Admin only) | **Invitations** page |
+Teachers and staff are asked to choose their own password on first sign-in (you can untick this). Parents are not asked,
+by default, to keep it simple.
 
-On the **Invitations** page you can invite selected people or "everyone not yet invited". Each person gets an
-email with a link; they choose their own password and sign in. The page shows who is *Not invited*, *Invited
-(not accepted yet)* or *Active*. Students have no login in V1 — parents see their child's information.
+## 5. Upgrading from the single-school version
 
-Who may invite whom: the Proprietor can invite anyone; the Head of School can invite teachers and parents;
-the School Admin can invite teachers, parents, accountants and heads of academics. Nobody else can invite.
+Migration 003 keeps all existing records and moves them into **one default school**; people who already had email
+logins keep them (use the **Email login** tab). Do these in order, quickly — the old website stops working once 003 runs:
 
-Forgot your password? **Forgot password?** on the login page emails a reset link to the same set-password page.
-Signed-in users can change their password from the profile menu (the key icon for parents).
+1. Run `003_multi_school_and_logins.sql` in the SQL Editor.
+2. Run `select code, name from schools;` — if the school code it chose is not what you want, change it **now**
+   (`update schools set code = 'BHA' where code = 'XXXX';`). It is locked once code-based logins exist.
+3. Deploy the two functions (section 2) and make yourself platform owner (section 3).
+4. Merge this branch into `main` so Netlify deploys the new site.
 
-Typical order: Subjects → Classes (with the term fee) → Teachers → Students → Invitations.
+### Check this first (not verified against a live Supabase)
 
-## 5. Turn on invitations (one-time, about 10 minutes)
-
-Invitations need a small server-side function, because sending them requires a secret key that must never be
-in the website.
-
-**a) Deploy the function** (dashboard method, no command line):
-1. Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor**.
-2. Name it exactly `invite-users`. Delete any sample code, paste in the whole of
-   `supabase/functions/invite-users/index.ts`, and deploy. Leave "Verify JWT" **on**.
-
-   (Command-line alternative: `npx supabase login`, `npx supabase link --project-ref YOUR-PROJECT-REF`,
-   `npx supabase functions deploy invite-users`.)
-
-**b) Add one secret:** Edge Functions → **Secrets** (or "Manage secrets") → add
-`SITE_URL` = your live address, with no slash at the end, e.g. `https://classlayer.netlify.app`.
-Invitation links always point here. (The other keys the function needs are provided by Supabase automatically.)
-
-**c) Set up real email sending — do this before inviting more than a few people.**
-Supabase's built-in email sender allows only a handful of emails **per hour**, so a bulk invite will stop
-part-way (the page tells you who didn't get one). Under **Authentication → Emails → SMTP Settings**, connect a
-provider such as Resend, Brevo or Mailgun. Also edit **Authentication → Email Templates → Invite user** so the
-email says CLASSLAYER and your school name rather than the generic text.
-
-**d) Recommended:** Authentication → Policies/Passwords: set the minimum password length to 8 or more
-(the set-password page already requires 8).
-
-If you open the Invitations page before this is done, it shows a "not set up yet" notice instead of failing.
-
-## 6. Optional modules (Settings → Features)
-
-Each school switches optional modules on or off in **Settings → Features** (Proprietor, Head of School or
-School Admin). A switched-off module disappears for everyone and is blocked in the database, but its data is
-kept if you switch it back on. Today there is one: **Assignments**.
-
-**Assignments** (default: on). A teacher posts a task for a class and subject with a due date and chooses how to
-record it: *Score* (out of a maximum) or *Done / not done*. Students do the work in their notebooks; the teacher
-then records the result, and parents see it under **Assignments** and on their home screen. Teachers can only
-post to and mark their own classes. Assignments are homework tracking: they are **not** part of term results or
-report cards.
-
-An online *testing* module (students taking tests in the app) does **not exist yet**. The switch system is ready
-for it: when it is built it gets its own switch here, off by default.
+People without an email get an internal address like `t0004@bha.login.classlayer.app`. Nothing is ever sent to it.
+If your Supabase project refuses to create accounts with it (some projects validate email domains), creating a login will
+show an error. In that case change `LOGIN_EMAIL_DOMAIN` in **both** `src/lib/loginEmail.ts` and
+`supabase/functions/manage-logins/index.ts` to a domain you own, redeploy the function, and rebuild the site.
 
 ## Who can see what (enforced in the database, not just the screens)
 
 | Role | Students | Fees & payments | Other |
 |---|---|---|---|
-| Proprietor, Head of School | all | yes | everything; only the Proprietor can grant any role |
-| Head of Academics | all | no | academics, reports, announcements |
-| School Admin | all | yes | everything except granting senior roles |
-| Teacher | **only students in their assigned classes** (class teacher or assigned class) | no | attendance, assessments, results for those classes |
-| Accountant | read-only names (needed to record fees) | yes | fees, finance reports |
-| Parent | only their own child/children | their own child's | announcements for them |
+| Proprietor, Head of School | all in their school | yes | everything; the proprietor alone chooses who can create logins |
+| Head of Academics | all in their school | no | academics, reports, announcements |
+| School Admin | all in their school | yes | everything except settings that only the proprietor changes |
+| Teacher | **only students in their assigned classes** | no | attendance, assessments, assignments, results for those classes |
+| Accountant | read-only names (needed to record fees) | yes | fees, finance reports, fee insights |
+| Parent | only their own child/children | their own child's | announcements, assignments |
+| Platform owner | **none** — can create and suspend schools only | none | never sees a school's students, results or fees |
 
-A teacher's app never receives other classes' data at all — Postgres row-level security filters it.
+Every record belongs to one school, and a person only ever receives their own school's records. **AI features are staff-only**:
+parents never see AI content; the accountant's AI page shows fee insights only.
 
-**AI features are staff-only.** Parents (and students, who have no login) never see any AI content. Staff see AI
-insights built from the data their role can access: the Accountant's AI page shows fee-collection insights only,
-and the Report Comments tool is not shown to them.
+## Optional modules (Settings → Features)
+
+Each school switches optional modules on or off. Today: **Assignments** (default on) — teachers post homework with a due
+date and subject, record a score or done / not done, and parents see it. Assignments are not part of term results.
+An online *testing* module does not exist yet; it will get its own switch here, off by default.
 
 ## What has and hasn't been tested
 
-- **Tested:** the migration runs on PostgreSQL 16, and `supabase/tests/rls_test.sql` verifies the table above
-  (teacher A sees only their classes, teacher B only theirs, parents see only their child, unconfirmed or
-  role-less emails see nothing, fee/payment triggers, append-only payments, score and attendance
-  validation, role-granting limits). TypeScript compiles, the production build succeeds, and the login /
-  route protection renders in a browser.
-- **Tested (assignments and feature switch):** `supabase/tests/rls_test_assignments.sql` checks who can post and
-  mark, that parents see only their own child's results, and that switching the module off hides it from
-  everyone. The screens (post, mark, parent view, AI restrictions, the switch, and the "database update not
-  run yet" fallback) pass 34 browser checks against a fake backend.
-- **Tested (invitations):** the `invite-users` function type-checks in Deno and passes 21 checks against a fake
-  Supabase (`supabase/tests/invite_function_test.mjs`): unknown emails can't be invited, the link always uses
-  `SITE_URL`, each role can invite only who it should, rate limits stop cleanly. The set-password page and the
-  Invitations page were run in a real browser against a fake backend.
-- **Not tested:** anything against a live Supabase project (I had no access to one), including actual email
-  delivery and how Supabase treats re-inviting someone who was invited but never accepted. Expect to spend your
-  first session fixing small things; send me the errors and I'll fix them.
+- **Tested (database):** migrations 001–003 on PostgreSQL 16, including upgrading a database that already had data
+  (24 of 24 visibility checks identical before and after). `supabase/tests/rls_test_multischool.sql` runs two schools with
+  identical class names and student codes and tries to cross between them as every kind of user, including a disabled login,
+  a suspended school and the platform owner.
+- **Tested (functions):** both functions type-check in Deno and pass 51 checks against a fake Supabase: who may create /
+  reset / disable which logins, school isolation, password quality, clean-up when something fails halfway.
+- **Tested (screens):** school-code sign-in, forced first-login password change, the Logins page (create, print slips, CSV,
+  reset, disable, delegation), the platform screen and the optional-module switch, in a real browser against a fake backend.
+- **NOT tested:** anything against a live Supabase project (I had no access to one). Expect to spend your first session fixing
+  small things; send me the exact error messages.
 
-## Decisions you should confirm
+## Known limits and decisions
 
-- **School Admin sees all students** (they enrol students). Remove `'admin'` from `SCHOOL_WIDE_ROLES` in
-  `src/lib/permissions.ts` **and** from `sees_all()` in the migration if you don't want that.
-- **Head of Academics** is included as a school-wide role (you said "maybe"). Same two places to remove.
-- **Accountant can read student names** because fee screens need them. They don't get the Students page.
-- Single school per database. Supporting several schools later needs a `school_id` on every table.
-
-## Known limits
-
-- Invitation emails depend on your Supabase email setup (see section 5c). A person who opens their invite
-  link but closes the page before choosing a password can use **Forgot password?** to set one.
-- The "AI" is rule-based (no language model): it computes insights and fills templates from your recorded data.
-  A real LLM should be called from a server-side function, never straight from the browser.
-- Only the last 120 days of attendance are loaded into the app; only the current term's fees are shown.
-- Payments can't be edited or deleted (by design — correct mistakes with a note and a new entry).
-  Students with payments can't be deleted; set them Inactive.
-- Assignments don't feed term results, and there is no "edit assignment" yet (delete and re-post).
-- Grading scale is fixed in `src/lib/grading.ts` (not editable in Settings yet). All subjects are offered in every class.
-- PDF download uses the browser's print-to-PDF.
-- No automated backups beyond Supabase's plan defaults — check the backup policy of your Supabase plan before launch.
+- **Students have no login.** If you want one, it needs a design (what they see; how young children sign in).
+- **No "forgot password" for non-proprietors**: the school resets it. A 4-digit PIN is deliberately not used — it can be
+  guessed too easily; generated 8-character passwords are used instead.
+- Supabase limits sign-in attempts per internet address; many people signing in at once from one school network may
+  occasionally be told to wait a minute.
+- **School Admin sees all students** and **Head of Academics** is school-wide — remove them from `sees_all()` in migration 003
+  and `SCHOOL_WIDE_ROLES` in `src/lib/permissions.ts` if you don't want that.
+- The "AI" is rule-based (no language model). A real model should be called from a server function, never from the browser.
+- Only the last 120 days of attendance are loaded; only the current term's fees are shown.
+- Payments can't be edited or deleted (audit trail). Students with payments can't be deleted; set them Inactive.
+- The grading scale is fixed in `src/lib/grading.ts`. PDF download uses the browser's print-to-PDF.
+- Check your Supabase plan's backup policy before launch.
 
 ## Deploying
 
-Any static host works (Vercel, Netlify, Cloudflare Pages): build command `npm run build`, output `dist`,
-and set the two `VITE_` environment variables. `vercel.json` and `public/_redirects` already handle SPA routing.
+Any static host works (Vercel, Netlify, Cloudflare Pages): build command `npm run build`, output `dist`, and set
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. `vercel.json` and `public/_redirects` handle page routing.

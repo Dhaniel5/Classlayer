@@ -10,7 +10,7 @@ import type { Gender, Student } from '@/types'
 
 const blank = (classId: string) => ({
   firstName: '', lastName: '', studentCode: '', dob: '', gender: 'Male' as Gender, classId,
-  parentName: '', parentPhone: '', parentEmail: '', address: '', admissionDate: todayLocalISO(),
+  parentName: '', parentPhone: '', parentEmail: '', existingParentId: '', address: '', admissionDate: todayLocalISO(),
   status: 'Active' as 'Active' | 'Inactive',
 })
 
@@ -31,7 +31,7 @@ export function StudentFormDialog({ open, onClose, student }: { open: boolean; o
       setForm({
         firstName: student.firstName, lastName: student.lastName, studentCode: student.studentCode,
         dob: student.dateOfBirth, gender: student.gender, classId: student.classId,
-        parentName: p ? `${p.firstName} ${p.lastName}` : '', parentPhone: p?.phone ?? '', parentEmail: p?.email ?? '',
+        parentName: p ? `${p.firstName} ${p.lastName}` : '', parentPhone: p?.phone ?? '', parentEmail: p?.email ?? '', existingParentId: '',
         address: student.address, admissionDate: student.admissionDate, status: student.status,
       })
     } else setForm(blank(classes[0]?.id ?? ''))
@@ -46,10 +46,9 @@ export function StudentFormDialog({ open, onClose, student }: { open: boolean; o
     if (!form.studentCode.trim()) e.studentCode = 'Student ID is required'
     if (!form.dob) e.dob = 'Date of birth is required'
     if (!form.classId) e.classId = 'Select a class'
-    if (!editing) {
+    if (!editing && !form.existingParentId) {
       if (!form.parentName.trim()) e.parentName = 'Parent/Guardian name is required'
-      if (!form.parentPhone.trim() && !form.parentEmail.trim()) e.parentPhone = 'Enter a phone number or email'
-      if (form.parentEmail && !/^\S+@\S+\.\S+$/.test(form.parentEmail)) e.parentEmail = 'Enter a valid email'
+      if (form.parentEmail.trim() && !/^\S+@\S+\.\S+$/.test(form.parentEmail.trim())) e.parentEmail = 'That does not look like an email address'
     }
     setErrors(e)
     return Object.keys(e).length === 0
@@ -66,7 +65,7 @@ export function StudentFormDialog({ open, onClose, student }: { open: boolean; o
         admissionDate: form.admissionDate,
       }
       if (student) await actions.updateStudent(student.id, { ...base, status: form.status })
-      else await actions.addStudent({ ...base, parentName: form.parentName, parentPhone: form.parentPhone, parentEmail: form.parentEmail })
+      else await actions.addStudent({ ...base, parentName: form.parentName, parentPhone: form.parentPhone, parentEmail: form.parentEmail, existingParentId: form.existingParentId || undefined })
       toast({ title: editing ? 'Student updated' : 'Student added', description: `${form.firstName} ${form.lastName}`, tone: 'success' })
       onClose()
     } catch (err) {
@@ -100,16 +99,32 @@ export function StudentFormDialog({ open, onClose, student }: { open: boolean; o
         </div>
         {!editing && (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Parent / Guardian</Label><Input value={form.parentName} onChange={(e) => set('parentName', e.target.value)} placeholder="Full name" />{err('parentName')}</div>
-              <div><Label>Parent phone</Label><Input value={form.parentPhone} onChange={(e) => set('parentPhone', e.target.value)} placeholder="+234…" />{err('parentPhone')}</div>
-            </div>
-            <div>
-              <Label>Parent email</Label>
-              <Input type="email" value={form.parentEmail} onChange={(e) => set('parentEmail', e.target.value)} />
-              <p className="text-xs text-slate-400 mt-1">The parent signs in to the parent portal with this email.</p>
-              {err('parentEmail')}
-            </div>
+            {parents.length > 0 && (
+              <div>
+                <Label>Parent / Guardian</Label>
+                <Select value={form.existingParentId} onChange={(e) => set('existingParentId', e.target.value)}>
+                  <option value="">New parent / guardian…</option>
+                  {[...parents].sort((x, y) => `${x.lastName} ${x.firstName}`.localeCompare(`${y.lastName} ${y.firstName}`)).map((p) => (
+                    <option key={p.id} value={p.id}>{p.firstName} {p.lastName}{p.phone ? ` — ${p.phone}` : ''}</option>
+                  ))}
+                </Select>
+                <p className="text-xs text-slate-400 mt-1">Choose an existing parent to add a brother or sister to the same family login.</p>
+              </div>
+            )}
+            {!form.existingParentId && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div><Label>Parent / Guardian name</Label><Input value={form.parentName} onChange={(e) => set('parentName', e.target.value)} placeholder="Full name" />{err('parentName')}</div>
+                  <div><Label>Phone (optional)</Label><Input value={form.parentPhone} onChange={(e) => set('parentPhone', e.target.value)} placeholder="+234…" /></div>
+                </div>
+                <div>
+                  <Label>Email (optional)</Label>
+                  <Input type="email" value={form.parentEmail} onChange={(e) => set('parentEmail', e.target.value)} />
+                  <p className="text-xs text-slate-400 mt-1">No email is needed. The school creates the parent's login from the Logins page.</p>
+                  {err('parentEmail')}
+                </div>
+              </>
+            )}
           </>
         )}
         <div><Label>Address</Label><Input value={form.address} onChange={(e) => set('address', e.target.value)} /></div>

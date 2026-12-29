@@ -4,13 +4,15 @@ import { CheckCircle2, Loader2, LinkIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
 import { supabase, friendlyError } from '@/lib/supabase'
+import { useAuth } from '@/services/auth/AuthContext'
 import logoFull from '@/assets/logo.png'
 
 const MIN_LENGTH = 8
 
-/** Where invitation links and password-reset links land. Also used by signed-in users to change their password. */
+/** Where password-reset links (proprietors) land. Also where anyone signed in chooses or changes their own password. */
 export default function SetPasswordPage() {
   const navigate = useNavigate()
+  const { user, refreshProfile } = useAuth()
   const [phase, setPhase] = useState<'checking' | 'ready' | 'invalid' | 'done'>('checking')
   const [linkProblem, setLinkProblem] = useState('')
   const [password, setPassword] = useState('')
@@ -43,7 +45,9 @@ export default function SetPasswordPage() {
     setBusy(true)
     const { error: err } = await supabase.auth.updateUser({ password })
     setBusy(false)
-    if (err) { setError(friendlyError(err)); return }
+    if (err) { setBusy(false); setError(friendlyError(err)); return }
+    await supabase.rpc('clear_must_change_password') // first-login requirement is now met
+    await refreshProfile()
     setPhase('done')
     setTimeout(() => navigate('/', { replace: true }), 1500)
   }
@@ -62,15 +66,19 @@ export default function SetPasswordPage() {
               <LinkIcon className="mx-auto h-7 w-7 text-amber-500" />
               <h1 className="mt-3 text-lg font-semibold text-slate-900">This link can't be used</h1>
               <p className="mt-2 text-sm text-slate-500">{linkProblem || 'It may have expired, already been used, or been opened in a different browser.'}</p>
-              <p className="mt-2 text-sm text-slate-500">Go to the login page and click <b>Forgot password?</b> to get a fresh link, or ask the school to resend your invitation.</p>
+              <p className="mt-2 text-sm text-slate-500">Proprietors can go to the login page and use <b>Forgot password?</b> for a fresh link. Everyone else should ask their school's office to reset their password.</p>
               <Link to="/login" className="mt-5 inline-block"><Button>Go to login</Button></Link>
             </div>
           )}
 
           {phase === 'ready' && (
             <>
-              <h1 className="text-lg font-semibold text-slate-900">Set your password</h1>
-              <p className="text-sm text-slate-500 mt-1 mb-6">Choose a password you'll use to sign in to CLASSLAYER.</p>
+              <h1 className="text-lg font-semibold text-slate-900">{user?.mustChangePassword ? 'Choose your own password' : 'Set your password'}</h1>
+              <p className="text-sm text-slate-500 mt-1 mb-6">
+                {user?.mustChangePassword
+                  ? 'For your security, replace the password on your login slip with one only you know. You will use it from now on.'
+                  : "Choose a password you'll use to sign in to CLASSLAYER."}
+              </p>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <Label htmlFor="pw">New password</Label>
